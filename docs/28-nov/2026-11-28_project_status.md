@@ -268,7 +268,9 @@ Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
 ## 9. Batasan yang wajib dilaporkan
 
 1. Tidak ada patient ID resmi → independensi antar pasien tidak terbukti.
-2. Near-duplicate hanya yang lolos review; false negative mungkin ada.
+2. Near-duplicate **tidak diperiksa**; split hanya mengelompokkan exact
+   duplicates. Kebocoran dari near-duplicate yang tidak identik piksel mungkin
+   ada dan tidak bisa diklaim tertutup.
 3. Split baru dari dataset yang sama bukan test eksternal; test lama sudah
    dipakai berulang kali.
 4. Tanpa validation: checkpoint bukan hasil seleksi, melainkan epoch akhir pada

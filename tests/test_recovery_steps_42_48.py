@@ -248,5 +248,18 @@ class RecoveryScriptContractTests(unittest.TestCase):
         self.assertEqual(text.count("fetch_mask_v2_script('recovery_common.py')"), 7)
 
 
+class NearDuplicateSkipTests(unittest.TestCase):
+    def test_script_supports_explicit_skip(self):
+        source = (ROOT / "scripts" / "build_grouped_split.py").read_text(encoding="utf-8")
+        self.assertIn("--skip-near-review", source)
+        self.assertIn("near_review_skipped", source)
+        self.assertIn("near-duplicate dilewati", source.lower())
+
+    def test_notebook_has_skip_flag(self):
+        text = NOTEBOOK.read_text(encoding="utf-8")
+        self.assertIn("STEP43_SKIP_NEAR_REVIEW", text)
+        self.assertIn("--skip-near-review", text)
+
+
 if __name__ == "__main__":
     unittest.main()

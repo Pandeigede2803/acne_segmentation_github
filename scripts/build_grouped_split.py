@@ -61,6 +61,8 @@ def main() -> None:
                         help="exact_duplicate_groups.csv dari Step 42.")
     parser.add_argument("--near-review", type=Path, default=None,
                         help="near_duplicate_review.csv Step 43A; hanya status confirmed dipakai.")
+    parser.add_argument("--skip-near-review", action="store_true",
+                        help="Lewati near-duplicate sepenuhnya; split hanya exact-duplicate-grouped.")
     parser.add_argument("--patients", type=Path, default=None,
                         help="CSV opsional filename,patient_id (metadata resmi).")
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -70,6 +72,8 @@ def main() -> None:
     parser.add_argument("--test-ratio", type=float, default=0.2)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.skip_near_review and args.near_review is not None:
+        raise ValueError("Pilih salah satu: --near-review atau --skip-near-review, bukan keduanya.")
 
     if args.output_dir.exists() and any(args.output_dir.iterdir()):
         raise FileExistsError(f"{args.output_dir} sudah berisi file. Pakai folder baru.")
@@ -91,7 +95,7 @@ def main() -> None:
             raise ValueError(f"label_index tidak valid: {row.get('filename')}") from error
 
     exact = load_exact_groups(args.exact_groups)
-    pairs = load_confirmed_pairs(args.near_review)
+    pairs = [] if args.skip_near_review else load_confirmed_pairs(args.near_review)
     patients = load_patients(args.patients, names)
 
     # Nodes are exact-group ids when available, otherwise the filename itself.
@@ -176,8 +180,10 @@ def main() -> None:
         "missing_classes": missing_classes,
         "patient_metadata": bool(patients),
         "near_duplicate_pairs_used": len(pairs),
+        "near_review_skipped": bool(args.skip_near_review),
         "near_review_sha256": (sha256_file(args.near_review)
-                               if args.near_review and args.near_review.is_file() else None),
+                               if not args.skip_near_review and args.near_review
+                               and args.near_review.is_file() else None),
         "exact_groups_sha256": (sha256_file(args.exact_groups)
                                 if args.exact_groups and args.exact_groups.is_file() else None),
         "patients_sha256": (sha256_file(args.patients)
@@ -186,7 +192,9 @@ def main() -> None:
         "limitations": [
             "Tidak ada patient ID resmi" if not patients
             else "Patient ID berasal dari metadata yang diberikan user; verifikasi sumbernya.",
-            "Near-duplicate hanya dari pasangan yang direview; false negative mungkin ada.",
+            ("Near-duplicate dilewati; split hanya exact-duplicate-grouped."
+             if args.skip_near_review
+             else "Near-duplicate hanya dari pasangan yang direview; false negative mungkin ada."),
             "Test lama telah dipakai berulang kali; split baru bukan test eksternal.",
         ],
     }
@@ -199,8 +207,11 @@ def main() -> None:
         f"- Input: `{args.manifest}`; citra **{len(output_rows)}**, grup **{len(group_labels)}**.",
         f"- Rasio: train {args.train_ratio:.0%} / val {args.val_ratio:.0%} / "
         f"test {args.test_ratio:.0%}; seed {args.seed}.",
-        f"- Pasangan near-duplicate yang dipakai: **{len(pairs)}**; patient metadata: "
-        f"**{'ya' if patients else 'tidak'}**.",
+        (f"- Near-duplicate: **dilewati** (exact-only grouping); patient metadata: "
+         f"**{'ya' if patients else 'tidak'}**."
+         if args.skip_near_review else
+         f"- Pasangan near-duplicate yang dipakai: **{len(pairs)}**; patient metadata: "
+         f"**{'ya' if patients else 'tidak'}**."),
         "", "## Jumlah", "",
         "| Split | L0 | L1 | L2 | L3 | Total | Grup |", "|---|---:|---:|---:|---:|---:|---:|",
     ]

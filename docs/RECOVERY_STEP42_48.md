@@ -159,6 +159,9 @@ python scripts/build_grouped_split.py \
   --near-review /path/step43a/near_duplicate_review.csv \
   --output-dir /path/step43b
 
+# 43B tanpa near-duplicate (exact-only):
+#   ganti --near-review ... dengan --skip-near-review
+
 # 44 (dataset augmented yang sudah ada)
 python scripts/audit_augmentation_visual.py \
   --augmented-manifest /path/manifest_final_aug.csv --output-dir /path/step44

@@ -66,6 +66,11 @@ Output: `near_duplicate_candidates.csv`, `near_duplicate_review.csv`, `split_pro
 
 Acceptance: zero known duplicate group overlap; unresolved near-duplicate dikarantina atau digabung secara konservatif; keterbatasan patient ID dan test reuse eksplisit.
 
+> **Deviasi E5a (2026-11-29):** near-duplicate dilewati atas keputusan operator.
+> Split hanya memakai exact-duplicate groups (`STEP43_SKIP_NEAR_REVIEW=True`).
+> Ini tidak memenuhi acceptance "unresolved near-duplicate dikarantina"; catat
+> sebagai batasan di laporan. Rincian: `docs/28-nov/RUN_E5A_COUNT_60_40.md`.
+
 ## Step 44 — Visual audit augmentation Level 2/3
 
 Gunakan dataset augmented lama yang sudah ada; tidak perlu generate baru untuk audit.

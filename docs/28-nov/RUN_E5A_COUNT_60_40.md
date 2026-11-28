@@ -101,28 +101,52 @@ Setelah selesai, review `label_mask_conflicts.csv` dan
 `duplicate_review_grid.png`. Jangan lanjut bila ada konflik baru yang belum
 diputuskan.
 
-### 4.3 Step 43A — near duplicates (CPU)
+### 4.3 Step 43A — near duplicates (dilewati)
+
+Untuk run ini near-duplicate **tidak dipakai**:
 
 ```python
-STEP42_OUTPUT = RECOVERY_ROOT / 'step42_exact_duplicates_nnew'
-STEP43_NEAR_OUTPUT = RECOVERY_ROOT / 'step43_near_duplicates_e5a'
-RUN_STEP43_NEAR = True
+STEP43_SKIP_NEAR_REVIEW = True
+RUN_STEP43_NEAR = False
 ```
 
-Isi `near_duplicate_review.csv` seperti biasa. Output ini menjadi input Step 43B.
+Konsekuensi: split hanya mengelompokkan **exact duplicates**. Pasangan
+near-duplicate yang tidak identik secara piksel bisa tetap menyeberang
+train/test. Ini harus dilaporkan sebagai batasan, bukan diklaim sebagai
+group-disjoint penuh.
+
+Kalau nanti ingin mengaktifkan: jalankan Step 43A, isi
+`near_duplicate_review.csv` (status `confirmed`/`rejected`), lalu set
+`STEP43_SKIP_NEAR_REVIEW = False` dan gunakan folder Step 43B baru.
 
 ### 4.4 Step 43B — split 60/40 tanpa validation
 
 ```python
 STEP42_OUTPUT = RECOVERY_ROOT / 'step42_exact_duplicates_nnew'
-STEP43_NEAR_OUTPUT = RECOVERY_ROOT / 'step43_near_duplicates_e5a'
 STEP43_SPLIT_OUTPUT = RECOVERY_ROOT / 'step43_grouped_split_60_40_e5a'
 STEP43_TRAIN_RATIO, STEP43_VAL_RATIO, STEP43_TEST_RATIO = 0.60, 0.0, 0.40
+STEP43_SKIP_NEAR_REVIEW = True
 RUN_STEP43_SPLIT = True
 ```
 
-Gate: `split_integrity.json` harus `PASS`, tidak ada grup yang menyeberang
-train/test, dan keempat kelas ada di train dan test.
+Dengan `STEP43_SKIP_NEAR_REVIEW=True`, notebook tidak mewajibkan
+`near_duplicate_review.csv` dan mengirim `--skip-near-review` ke script.
+`split_integrity.json` akan mencatat `near_duplicate_pairs_used: 0`,
+`near_review_skipped: true`, dan `near_review_sha256: null`.
+
+Padanan CLI:
+
+```bash
+python scripts/build_grouped_split.py \
+  --manifest /path/clean_original_manifest.csv \
+  --exact-groups /path/exact_duplicate_groups.csv \
+  --skip-near-review \
+  --output-dir /path/step43_grouped_split_60_40_e5a \
+  --train-ratio 0.6 --val-ratio 0.0 --test-ratio 0.4 --seed 42
+```
+
+Gate: `split_integrity.json` harus `PASS`, tidak ada grup exact-duplicate yang
+menyeberang train/test, dan keempat kelas ada di train dan test.
 
 ### 4.5 Step 45 — controlled augmentation
 
@@ -300,12 +324,13 @@ mengklaim kemenangan dari selisih satu citra.
 ## 9. Guardrail
 
 1. Jangan menjalankan E5a tanpa E2; tidak ada kontrol.
-2. Jangan memakai `n_circles` v2 bila `nnew_count` tersedia.
-3. Jangan mencampur `class_weighting='balanced'` (itu E4) dalam run ini.
-4. Jangan memilih checkpoint atau bobot count berdasarkan test.
-5. Jangan menimpa folder Step 42/43/45/46/47/48; pakai suffix baru.
-6. Jangan mengubah split setelah Step 46 PASS.
-7. Jangan mengevaluasi test lebih dari sekali per run.
+2. Catat bahwa near-duplicate dilewati; split hanya exact-duplicate-grouped.
+3. Jangan memakai `n_circles` v2 bila `nnew_count` tersedia.
+4. Jangan mencampur `class_weighting='balanced'` (itu E4) dalam run ini.
+5. Jangan memilih checkpoint atau bobot count berdasarkan test.
+6. Jangan menimpa folder Step 42/43/45/46/47/48; pakai suffix baru.
+7. Jangan mengubah split setelah Step 46 PASS.
+8. Jangan mengevaluasi test lebih dari sekali per run.
 
 ---
 
@@ -328,7 +353,7 @@ mengklaim kemenangan dari selisih satu citra.
 
 - [ ] Manifest NNEW + `nnew_count` dibuat, 34 label berubah terverifikasi.
 - [ ] Step 42 baru selesai; konflik label direview.
-- [ ] Step 43A baru selesai; review near-duplicate diisi.
+- [ ] Near-duplicate dilewati dan dicatat sebagai batasan (exact-only grouping).
 - [ ] Step 43B 60/40 PASS, tanpa val.
 - [ ] Step 45 controlled aug PASS, tidak ada sintetis di test.
 - [ ] Step 46 PASS, `reference_updates` tercatat.
@@ -336,3 +361,4 @@ mengklaim kemenangan dari selisih satu citra.
 - [ ] E5a `count_head=true`, `optimizer_steps_total == reference_updates`.
 - [ ] Step 48 folder baru, test dibuka sekali.
 - [ ] Laporan memuat Macro F1, recall L2/L3, CI, `count_mae`, `count_bias`.
+- [ ] Laporan menyebut near-duplicate tidak diperiksa.
