@@ -12,7 +12,7 @@ weighting balanced) atau E5b (count-primary 65 bin/LDS).
 
 | Komponen | Nilai |
 |---|---|
-| Run ID | `recovery_E5a_controlled300_cap7_01` |
+| Run ID | `recovery_E5a_controlled300_cap7_02` |
 | Model | `ProposalHybridResNet50`, `variant=proposed` (AMFM aktif) |
 | Tugas | segmentasi + grading + morfologi + **regresi jumlah lesi** |
 | Target count | `nnew_count` (NNEW), fallback `n_circles` hanya bila kolom tidak ada |
@@ -22,6 +22,15 @@ weighting balanced) atau E5b (count-primary 65 bin/LDS).
 | Epoch | phase1 20 + phase2 30 = 50 (batas atas; budget update bisa menghentikan lebih awal) |
 | Checkpoint | epoch terakhir pada budget tetap; tanpa early stopping |
 | Test | dibuka sekali di Step 48, setelah checkpoint terkunci |
+
+> **Status perbaikan:** run `_01` gagal sebelum update optimizer pertama karena
+> `count_head` tidak diteruskan ke konstruktor model. Perbaikan: `build_model()`
+> sekarang mengirim `count_head=args.count_head`. Jangan memakai ulang folder
+> `_01`; gunakan run ID `_02`.
+>
+> **E2 tidak perlu diulang** untuk perbaikan ini: pada E2 `count_head=False`,
+> sehingga jalur modelnya identik dengan default lama. E2 hanya perlu diulang
+> kalau protokol mewajibkan hash commit identik untuk semua run.
 
 Yang **berbeda dari E2** hanya satu hal: `--count-head` aktif. Split,
 augmentasi, seed, batch, arsitektur, dan budget harus identik.
@@ -37,6 +46,9 @@ supaya efek count head bisa dipisahkan.
 
 E5a tidak boleh dimulai sebelum:
 
+0. Perbaikan `count_head` sudah di-commit dan **di-push ke GitHub main**.
+   Notebook mengambil trainer dari main (`fetch_mask_v2_script(..., force=True)`),
+   jadi tanpa push, Colab akan menjalankan kode lama yang bug.
 1. Manifest sumber sudah memakai label NNEW dan punya kolom `nnew_count`.
 2. Step 42 dijalankan ulang dari manifest baru (CPU).
 3. Step 43A/43B/45/46 selesai untuk split 60/40 dan gate Step 46 **PASS**.
@@ -57,9 +69,11 @@ NNEW dan target count v2 bertentangan—jangan lanjut.
 | Step 47 default `phase1=20`, `phase2=30` | OK |
 | `--count-head`, `--count-weight`, `--count-loss` tersedia | OK |
 | Trainer memprioritaskan `nnew_count` | OK |
+| `count_head` diteruskan ke konstruktor model | OK (`build_model`) |
+| Smoke test `count_head=True` → `count_pred` + loss valid | ada (butuh torch) |
 | Resume menolak checkpoint dengan konfigurasi count head berbeda | OK |
 | Inference mencatat `pred_count`, `pred_count_grade`, `count_mae`, `count_bias` | OK |
-| Unit test | **204 OK, 5 skipped** |
+| Unit test | **215 OK, 7 skipped** (2 smoke test di-skip tanpa torch) |
 
 Catatan: training tidak bisa di-dry-run di mesin lokal karena `torch` tidak
 terpasang. Verifikasi runtime dilakukan oleh gate Step 46 dan pengecekan
@@ -205,10 +219,10 @@ Ilustrasi dengan angka lama 60/20/20 (angka aktual 60/40 bisa berbeda):
 |---|---:|
 | Train original | 697 |
 | Batch | 4 |
-| Update referensi | `ceil(697/4) × 50 = 8.750` |
+| Update referensi run ini | **8.500** (cek `step46_metrics.json`) |
 | Train setelah controlled aug | ±1.031 |
 | Update/epoch | 258 |
-| Epoch aktual E5a | `ceil(8.750/258) ≈ 34` |
+| Epoch aktual E5a | `ceil(8.500/258) ≈ 33` |
 
 Jadi "50 epoch" adalah **budget referensi**, bukan 50 pass atas data
 augmentasi. Jangan mengubah `STEP47_MAX_OPTIMIZER_STEPS` menjadi
@@ -232,7 +246,7 @@ terpotong.
 STEP45_OUTPUT = RECOVERY_ROOT / 'step45_controlled_aug_60_40_e5a'
 STEP47_MANIFEST_OVERRIDE = STEP45_OUTPUT / 'controlled_aug_manifest.csv'
 STEP47_MANIFEST = STEP47_MANIFEST_OVERRIDE
-STEP47_RUN_ID = 'recovery_E5a_controlled300_cap7_01'
+STEP47_RUN_ID = 'recovery_E5a_controlled300_cap7_02'
 STEP47_BATCH_SIZE = 4
 STEP47_PHASE1_EPOCHS = 20
 STEP47_PHASE2_EPOCHS = 30
@@ -250,7 +264,7 @@ Yang harus muncul di `metrics.json`:
 ```json
 {
   "config": {"count_head": true, "count_weight": 0.1, "count_loss": "smooth_l1"},
-  "optimizer_steps_total": 8750,
+  "optimizer_steps_total": 8500,
   "stopped_reason": "max_optimizer_steps",
   "checkpoint_selection": "final_epoch_no_validation"
 }
@@ -270,7 +284,7 @@ mengeksplorasi bobot lain, itu run terpisah dengan keputusan sebelum test.
 Karena Step 48 punya folder default bersama, gunakan folder baru:
 
 ```python
-STEP47_RUN_ID = 'recovery_E5a_controlled300_cap7_01'
+STEP47_RUN_ID = 'recovery_E5a_controlled300_cap7_02'
 STEP47_OUTPUT = TRAIN_DIR / STEP47_RUN_ID
 STEP47_MANIFEST = RECOVERY_ROOT / 'step45_controlled_aug_60_40_e5a' / 'controlled_aug_manifest.csv'
 STEP48_INFER_OUTPUT = RECOVERY_ROOT / 'step48_test_infer_e5a'
@@ -321,7 +335,36 @@ mengklaim kemenangan dari selisih satu citra.
 
 ---
 
-## 9. Guardrail
+## 9. Verifikasi setelah training dan backup
+
+Setelah E5a selesai, jalankan:
+
+```bash
+python scripts/verify_run_artifacts.py \
+  --run-dir /path/training_runs/recovery_E5a_controlled300_cap7_02 \
+  --expected-updates 8500 \
+  --backup-dir /content/drive/MyDrive/acne_project/output/training_runs/recovery_E5a_controlled300_cap7_02
+```
+
+Yang diperiksa:
+
+- `config.count_head == true`
+- `test_metrics == null`
+- `optimizer_steps_total == 8500`
+- `checkpoint_selection == final_epoch_no_validation`
+- `best_model.pt` dan `epoch_metrics.csv` ada dan tidak kosong
+- hash ketiga artefak sama dengan salinan Drive
+
+Kalau `expected-updates` berbeda, ambil nilai `budget.reference_updates` dari
+`step46_metrics.json`; jangan menebak.
+
+Smoke test model (jalankan di environment yang punya torch):
+
+```bash
+python -m unittest tests.test_count_head_smoke -v
+```
+
+## 10. Guardrail
 
 1. Jangan menjalankan E5a tanpa E2; tidak ada kontrol.
 2. Catat bahwa near-duplicate dilewati; split hanya exact-duplicate-grouped.
@@ -334,7 +377,7 @@ mengklaim kemenangan dari selisih satu citra.
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Gejala | Penyebab | Solusi |
 |---|---|---|
@@ -349,7 +392,7 @@ mengklaim kemenangan dari selisih satu citra.
 
 ---
 
-## 11. Checklist
+## 12. Checklist
 
 - [ ] Manifest NNEW + `nnew_count` dibuat, 34 label berubah terverifikasi.
 - [ ] Step 42 baru selesai; konflik label direview.

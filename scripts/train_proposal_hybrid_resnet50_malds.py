@@ -388,6 +388,16 @@ class ProposalHybridResNet50(nn.Module):
         return outputs
 
 
+def build_model(args: argparse.Namespace, device: torch.device) -> ProposalHybridResNet50:
+    """Bangun model dari konfigurasi trainer, termasuk flag count head."""
+    return ProposalHybridResNet50(
+        num_classes=4,
+        pretrained=args.pretrained,
+        variant=args.variant,
+        count_head=bool(getattr(args, "count_head", False)),
+    ).to(device)
+
+
 def dice_loss_from_logits(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     probs = torch.sigmoid(logits)
     intersection = (probs * targets).sum(dim=(1, 2, 3))
@@ -714,7 +724,7 @@ def main() -> None:
     print(f"🧠 Phase 1: freeze encoder, epochs={args.phase1_epochs}, lr={args.phase1_lr}")
     print(f"🧠 Phase 2: full fine-tuning, epochs={args.phase2_epochs}, lr={args.phase2_lr}")
 
-    model = ProposalHybridResNet50(num_classes=4, pretrained=args.pretrained, variant=args.variant).to(device)
+    model = build_model(args, device)
     start_epoch = 1
     checkpoint_metric = args.checkpoint_metric
     best_val_loss = float("inf") if has_validation else None

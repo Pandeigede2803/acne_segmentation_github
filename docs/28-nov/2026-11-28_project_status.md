@@ -220,9 +220,10 @@ Dukungan teknis yang ditambahkan:
 | Step 40a | bug laten `status=TRAIN_STATUS` | diganti `train_status` |
 | Step 46 | guard memblokir metrics lama tanpa hash weight | hash weight opsional |
 | Trainer | `best_epoch` salah saat `--no-validation` + budget stop | pakai epoch terakhir history |
+| Trainer | `count_head` tidak diteruskan ke konstruktor model; E5a gagal sebelum update pertama | `build_model(args, device)` + smoke test `count_head=True/False` |
 | Notebook | status/auto-skip belum ada | cell 41b + guard di tiap step |
 
-Test suite: **175 OK, 5 skipped**, termasuk:
+Test suite: **215 OK, 7 skipped** (2 smoke test butuh torch), termasuk:
 - eksekusi semua cell 42–48 dengan toggle OFF,
 - larangan `pipeline_log(..., status=/step=...)`,
 - unit test alokasi, split grup, metrik, Wilson CI.
