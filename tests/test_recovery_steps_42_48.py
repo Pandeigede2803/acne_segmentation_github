@@ -248,6 +248,17 @@ class RecoveryScriptContractTests(unittest.TestCase):
         self.assertEqual(text.count("fetch_mask_v2_script('recovery_common.py')"), 7)
 
 
+class LongRunPresetTests(unittest.TestCase):
+    def test_notebook_has_100_epoch_preset(self):
+        text = NOTEBOOK.read_text(encoding="utf-8")
+        self.assertIn("## 49. Preset long run", text)
+        self.assertIn("LONG_RUN_EPOCHS = 100", text)
+        self.assertIn("STEP46_BUDGET_EPOCHS = globals().get", text)
+        self.assertIn("STEP47_PHASE1_EPOCHS = globals().get", text)
+        self.assertIn("Phase epochs", text)
+        self.assertIn("_budget_ok", text)
+
+
 class NearDuplicateSkipTests(unittest.TestCase):
     def test_script_supports_explicit_skip(self):
         source = (ROOT / "scripts" / "build_grouped_split.py").read_text(encoding="utf-8")

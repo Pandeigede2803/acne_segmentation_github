@@ -261,6 +261,9 @@ Test suite: **215 OK, 7 skipped** (2 smoke test butuh torch), termasuk:
 8. Step 48 evaluasi test sekali per run, setelah checkpoint terkunci.
 9. E5 (opsional): E2 + counting head, split/seed/budget sama, untuk menguji
    komponen Prokhorov yang belum ada di model.
+10. Opsi 100 epoch: jalankan Step 49 (preset) **sebelum** Step 46, lalu ulangi
+    46 → 47 → 48 dengan folder `_100ep`. Jangan membandingkannya dengan E2
+    50 epoch; budget-nya berbeda.
 
 Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
 
