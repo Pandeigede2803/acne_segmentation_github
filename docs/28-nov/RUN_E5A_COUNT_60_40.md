@@ -301,33 +301,32 @@ Yang diubah preset:
 | `STEP47_RUN_ID` | `recovery_E5a_controlled300_cap7_100ep_01` |
 | `STEP47_PHASE1_EPOCHS` | 40 |
 | `STEP47_PHASE2_EPOCHS` | 60 |
+| `STEP47_MAX_OPTIMIZER_STEPS` | `0` (fixed 100 epoch) |
 | `STEP48_INFER_OUTPUT` | `step48_test_infer_e5a_100ep` |
 | `STEP48_REPORT_OUTPUT` | `step48_final_report_e5a_100ep` |
 
 **Wajib:** jalankan Step 49 **sebelum** Step 46, lalu ulangi **46 → 47 → 48**
-dengan folder baru. Kalau hanya Step 47 yang diubah, `max_optimizer_steps` dari
-gate 50 epoch akan tetap menghentikan training lebih awal.
+dengan folder baru. Kalau hanya Step 47 yang diubah, guard akan menolak karena
+phase 100 tidak sama dengan gate 50.
 
-Budget update menjadi 2× nilai 50 epoch. Kalau gate 50 epoch mencatat 8.500,
-maka 100 epoch menjadi **17.000 update**. Nilai pastinya tetap diambil dari
-`budget.reference_updates` Step 46 baru.
-
-Arti "100 epoch" tetap sama: budget referensi. Pada data controlled
-augmentation, epoch aktual lebih sedikit (sekitar 66), karena satu epoch berisi
-lebih banyak baris.
+**Fixed 100 epoch:** Step 49 menyetel `STEP47_MAX_OPTIMIZER_STEPS = 0`, jadi
+batas update dari gate dimatikan dan training berjalan 100 epoch penuh. Update
+total menjadi `100 × ceil(train_controlled / batch)`, sekitar **25.000**
+(bukan 17.000). Step 46 tetap dijalankan untuk gate 100 epoch, tetapi
+`reference_updates` tidak dipakai sebagai batas berhenti.
 
 **Jangan membandingkan E5a 100 epoch dengan E2 50 epoch** untuk klaim efek
-count head: budget-nya berbeda. Untuk perbandingan yang sah, E2 juga harus
-dijalankan dengan budget 100 epoch, atau hasil 100 epoch dilaporkan sebagai
-long-run terpisah.
+count head: mode dan budget-nya berbeda. Untuk perbandingan yang sah, E2 juga
+harus dijalankan 100 epoch, atau hasil 100 epoch dilaporkan sebagai long-run
+terpisah.
 
-Verifikasi run 100 epoch memakai `--expected-updates 17000` (atau 2× nilai
-gate 50 epoch):
+Verifikasi run 100 epoch:
 
 ```bash
 python scripts/verify_run_artifacts.py \
   --run-dir /path/training_runs/recovery_E5a_controlled300_cap7_100ep_01 \
-  --expected-updates 17000 \
+  --expected-epochs 100 \
+  --expected-updates 25000 \
   --backup-dir /path/backup/recovery_E5a_controlled300_cap7_100ep_01
 ```
 

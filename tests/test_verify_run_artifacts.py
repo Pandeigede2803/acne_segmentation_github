@@ -9,11 +9,12 @@ from scripts.verify_run_artifacts import verify
 
 
 def write_run(root: Path, *, count_head=True, updates=8500, test_metrics=None,
-              checkpoint=True) -> None:
+              checkpoint=True, epochs=100) -> None:
     root.mkdir(parents=True, exist_ok=True)
     metrics = {
         "config": {"count_head": count_head},
         "optimizer_steps_total": updates,
+        "epochs_completed": epochs,
         "test_metrics": test_metrics,
         "stopped_reason": "max_optimizer_steps",
         "checkpoint_selection": "final_epoch_no_validation",
@@ -52,6 +53,20 @@ class VerifyRunTests(unittest.TestCase):
             write_run(run, updates=8499)
             result = verify(run, 8500, True)
         self.assertFalse(result["passed"])
+
+    def test_expected_epochs_must_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run"
+            write_run(run, epochs=99, updates=25000)
+            result = verify(run, 25000, True, expected_epochs=100)
+        self.assertFalse(result["passed"])
+
+    def test_expected_epochs_can_be_the_primary_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run"
+            write_run(run, epochs=100, updates=25000)
+            result = verify(run, None, True, expected_epochs=100)
+        self.assertTrue(result["passed"])
 
     def test_missing_checkpoint_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

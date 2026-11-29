@@ -290,7 +290,7 @@ Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
 - Protokol: `docs/28-nov/step42_48_dataset_recovery_experiment.md`
 - Runbook E5a (AMFM + count head, 60/40, 50-epoch budget):
   `docs/28-nov/RUN_E5A_COUNT_60_40.md`
-- Runbook E5a long-run (budget 100 epoch, Step 49):
+- Runbook E5a long-run (fixed 100 epoch, Step 49):
   `docs/28-nov/RUN_E5A_COUNT_100EP.md`
 - Implementasi: `docs/RECOVERY_STEP42_48.md`
 - Prompt operator: `docs/AGENT_PROMPT_STEP42_48.md`

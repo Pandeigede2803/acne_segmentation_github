@@ -257,6 +257,9 @@ class LongRunPresetTests(unittest.TestCase):
         self.assertIn("STEP47_PHASE1_EPOCHS = globals().get", text)
         self.assertIn("Phase epochs", text)
         self.assertIn("_budget_ok", text)
+        self.assertIn("gate_path = STEP46_OUTPUT / 'step46_metrics.json'", text)
+        self.assertIn("STEP47_MAX_OPTIMIZER_STEPS = globals().get", text)
+        self.assertIn("STEP47_MAX_OPTIMIZER_STEPS = 0", text)
 
 
 class NearDuplicateSkipTests(unittest.TestCase):

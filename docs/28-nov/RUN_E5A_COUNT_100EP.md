@@ -1,7 +1,8 @@
-# RUN E5a-100ep — Hybrid AMFM + Counting Head, Budget 100 Epoch
+# RUN E5a-100ep — Hybrid AMFM + Counting Head, Fixed 100 Epoch
 
 **Protokol:** 60/40 tanpa validation · controlled augmentation (300/class, cap 7×)
-· model hibrida AMFM · auxiliary counting head · **budget referensi 100 epoch**.
+· model hibrida AMFM · auxiliary counting head · **fixed 100 epoch**
+(optimizer update budget dimatikan).
 
 Dokumen ini adalah varian long-run dari `RUN_E5A_COUNT_60_40.md`. Semua
 prasyarat data, label, dan gate tetap sama; yang berubah hanya budget epoch,
@@ -22,7 +23,7 @@ folder Step 46, run ID Step 47, dan folder evaluasi Step 48.
 | Class weighting | `none` (uniform) |
 | Epoch | phase1 40 + phase2 60 = **100** |
 | Gate budget | `STEP46_BUDGET_EPOCHS = 100` |
-| Checkpoint | epoch terakhir pada budget tetap; tanpa early stopping |
+| Checkpoint | epoch ke-100; batas update dimatikan; tanpa early stopping |
 | Test | dibuka sekali di Step 48, setelah checkpoint terkunci |
 
 Run ini **bukan** E2 dan **bukan** E5a 50 epoch. Jangan mencampur folder, gate,
@@ -39,7 +40,7 @@ atau hasilnya.
 | Step 46 output | `step46_weighting_60_40_e5a` | `step46_weighting_60_40_e5a_100ep` |
 | Step 47 run ID | `..._02` | `..._100ep_01` |
 | Step 48 folder | `..._e5a` | `..._e5a_100ep` |
-| Update budget | 8.500 (contoh) | 17.000 (2×) |
+| Update budget | 8.500 (dari gate) | ~25.000 (fixed 100 epoch) |
 
 Selain itu, konfigurasi model, split, augmentasi, dan seed harus identik.
 
@@ -88,7 +89,7 @@ Preset mengatur:
 | `STEP47_PHASE2_EPOCHS` | `60` |
 | `STEP47_COUNT_HEAD` | `True` |
 | `STEP47_COUNT_WEIGHT` | `0.1` |
-| `STEP47_MAX_OPTIMIZER_STEPS` | `None` (ambil dari gate) |
+| `STEP47_MAX_OPTIMIZER_STEPS` | `0` (nonaktif; fixed 100 epoch) |
 | `STEP47_MANIFEST_OVERRIDE` | `STEP45_OUTPUT/'controlled_aug_manifest.csv'` |
 | `STEP48_INFER_OUTPUT` | `RECOVERY_ROOT/'step48_test_infer_e5a_100ep'` |
 | `STEP48_REPORT_OUTPUT` | `RECOVERY_ROOT/'step48_final_report_e5a_100ep'` |
@@ -130,7 +131,11 @@ STEP47_PHASE1_EPOCHS + STEP47_PHASE2_EPOCHS != gate.budget.reference_epochs
 ```
 
 Jadi 40 + 60 = 100 harus sama dengan gate 100. Kalau gate masih 50, training
-tidak akan jalan—bukan berhenti diam-diam di epoch 33.
+tidak akan jalan—bukan berhenti diam-diam.
+
+Step 49 juga menyetel `STEP47_MAX_OPTIMIZER_STEPS = 0`, sehingga batas update
+Step 46 tidak dipakai. Training berjalan sampai epoch 100. Console akan
+menampilkan `Epoch 001/100` dan `Fixed-epoch mode` bila mode ini aktif.
 
 ### 5.3 Step 48 — evaluasi test sekali
 
@@ -147,32 +152,43 @@ Test hanya dibuka sekali untuk run ini.
 
 ---
 
-## 6. Budget 100 epoch
+## 6. Fixed 100 epoch dan update aktual
 
-Step 46 menghitung:
+Step 49 mematikan batas update:
+
+```python
+STEP47_MAX_OPTIMIZER_STEPS = 0   # 0 = nonaktif
+```
+
+Artinya training berjalan sampai `phase1 + phase2 = 100` epoch, bukan berhenti
+di `reference_updates` Step 46.
+
+Update aktual:
 
 ```
-reference_updates = ceil(reference_train_size / batch_size) × 100
+optimizer_steps_total = 100 × ceil(train_controlled / batch_size)
 ```
 
-Kalau gate 50 epoch mencatat **8.500 update**, gate 100 epoch menjadi
-**17.000 update**. Nilai pastinya tetap diambil dari
-`step46_metrics.json → budget.reference_updates`.
-
-Ilustrasi:
+Contoh untuk 1.000 baris train controlled dan batch 4:
 
 | Ukuran | Nilai |
 |---|---:|
-| Update referensi 100ep | 17.000 |
-| Train setelah controlled aug | ±1.031 |
-| Update/epoch | 258 |
-| Epoch aktual | `ceil(17.000/258) ≈ 66` |
+| Update/epoch | 250 |
+| Epoch | 100 |
+| Update total | 25.000 |
 
-Jadi "100 epoch" adalah **budget referensi**, bukan 100 pass atas data
-augmentasi. Kalau `stopped_reason = max_optimizer_steps`, itu benar.
+Kalau train controlled 1.031, update menjadi 25.800. Jadi 25.000 adalah
+perkiraan, bukan angka mati. Pakai `--expected-epochs 100` sebagai pemeriksaan
+utama; `--expected-updates` diisi hanya kalau kamu sudah tahu update/epoch dari
+`epoch_metrics.csv`.
 
-Jangan mengubah `STEP47_MAX_OPTIMIZER_STEPS` secara manual. Nilainya harus
-sama dengan `reference_updates` dari gate.
+Kenapa bukan `reference_updates` Step 46? Karena Step 46 menghitung referensi
+dari train **asli** (split Step 43), bukan dari controlled manifest. Kalau
+dipakai, run 100 epoch akan berhenti di sekitar epoch 88. Karena itu Step 49
+menyetel `0`.
+
+Konsekuensi: run ini **fixed-epoch**, bukan fixed-update. Jangan mengklaim
+"budget sama" dengan E2 50 epoch.
 
 ---
 
@@ -181,7 +197,8 @@ sama dengan `reference_updates` dari gate.
 ```bash
 python scripts/verify_run_artifacts.py \
   --run-dir /path/training_runs/recovery_E5a_controlled300_cap7_100ep_01 \
-  --expected-updates 17000 \
+  --expected-epochs 100 \
+  --expected-updates 25000 \
   --backup-dir /path/backup/recovery_E5a_controlled300_cap7_100ep_01
 ```
 
@@ -189,12 +206,15 @@ Yang harus lolos:
 
 - `config.count_head == true`
 - `test_metrics == null`
-- `optimizer_steps_total == 17000`
+- `epochs_completed == 100`
+- `optimizer_steps_total == 100 × update/epoch` (≈25.000)
 - `checkpoint_selection == final_epoch_no_validation`
 - `best_model.pt` dan `epoch_metrics.csv` ada dan tidak kosong
 - hash ketiga artefak sama dengan salinan backup/Drive
 
-Kalau `expected-updates` berbeda, pakai nilai gate, bukan angka 17.000.
+Kalau update/epoch bukan 250, hapus `--expected-updates` dan andalkan
+`--expected-epochs 100`. Jangan memaksa 25.000 kalau data controlled-nya
+berbeda.
 
 ---
 
@@ -220,7 +240,7 @@ perbaikan dari selisih satu citra.
 | Perbandingan | Boleh? | Catatan |
 |---|---|---|
 | E5a 100ep vs E5a 50ep | Boleh | Menjawab efek budget, bukan efek count head |
-| E5a 100ep vs E2 50ep | **Tidak** untuk klaim count head | Budget berbeda |
+| E5a 100ep vs E2 50ep | **Tidak** untuk klaim count head | Mode dan budget berbeda |
 | E5a 100ep vs E2 100ep | Boleh | E2 harus dijalankan dengan gate 100ep |
 | E5a 100ep vs Prokhorov | Hati-hati | Split, data, dan protokol checkpoint berbeda |
 
@@ -250,8 +270,9 @@ Jangan memilih run berdasarkan skor test. Test dibuka sekali per run.
 |---|---|---|
 | Step 46 minta folder baru | Gate lama 50 epoch, budget berubah | Pakai output `..._100ep` |
 | Step 47 error `Phase epochs (...) != budget Step 46 (...)` | Phase dan gate tidak sama | Jalankan Step 46 budget 100, atau samakan phase |
-| Training berhenti di ±33 epoch | Gate masih 50 epoch | Ulangi Step 46 dengan budget 100 |
-| `optimizer_steps_total` 8.500 | Budget 50 epoch | Cek `budget.reference_epochs` |
+| Training berhenti di ±88 epoch | `MAX_OPTIMIZER_STEPS` masih dari gate | Set `STEP47_MAX_OPTIMIZER_STEPS=0` di Step 49 |
+| `optimizer_steps_total` ±21.800 | Budget gate, bukan fixed epoch | Idem; cek `stopped_reason` |
+| `epochs_completed` bukan 100 | Total epoch bukan 100 atau early stop | Cek phase 40+60 dan `no-validation` |
 | `count_head: false` | Flag tidak aktif | Jalankan Step 49, cek run ID baru |
 | `test_metrics` tidak null | Test sudah dibuka | Jangan evaluasi ulang; pakai run baru |
 
@@ -266,8 +287,9 @@ Jangan memilih run berdasarkan skor test. Test dibuka sekali per run.
 - [ ] Step 49 dijalankan **sebelum** Step 46.
 - [ ] Step 46 budget 100 PASS; `reference_updates` tercatat.
 - [ ] Step 47 phase 40 + 60 = 100; run ID `_100ep_01`.
-- [ ] `count_head=true`; `optimizer_steps_total == reference_updates`.
+- [ ] `count_head=true`; `epochs_completed == 100`.
+- [ ] `optimizer_steps_total == 100 × update/epoch` (≈25.000).
 - [ ] Step 48 folder `_100ep`; test dibuka sekali.
-- [ ] Verifier lolos dengan `--expected-updates` dari gate.
+- [ ] Verifier lolos dengan `--expected-epochs 100` (dan `--expected-updates` bila diketahui).
 - [ ] Backup/Drive cocok hash-nya.
 - [ ] Laporan menyebut budget 100 epoch dan batasan near-duplicate.

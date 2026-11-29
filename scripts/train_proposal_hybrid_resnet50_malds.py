@@ -833,7 +833,7 @@ def main() -> None:
             row.update({f"val_{key}": value for key, value in val_metrics.items()})
         history.append(row)
         print(
-            f"Epoch {epoch:03d} | "
+            f"Epoch {epoch:03d}/{total_epochs} | {phase} | "
             f"train_loss={train_metrics['loss']:.4f} train_acc={train_metrics['acc']:.4f} train_kappa={train_metrics['kappa']:.4f} train_dice={train_metrics['dice']:.4f}"
             + (f" | val_loss={val_metrics['loss']:.4f} val_acc={val_metrics['acc']:.4f} "
                f"val_kappa={val_metrics['kappa']:.4f} val_dice={val_metrics['dice']:.4f}"

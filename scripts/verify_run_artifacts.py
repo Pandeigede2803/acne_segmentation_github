@@ -33,8 +33,9 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify(run_dir: Path, expected_updates: int, expected_count_head: bool,
-           backup_dir: Path | None = None) -> dict:
+def verify(run_dir: Path, expected_updates: int | None, expected_count_head: bool,
+           backup_dir: Path | None = None,
+           expected_epochs: int | None = None) -> dict:
     checks: list[dict] = []
 
     def add(name: str, ok: bool, detail: str = "") -> None:
@@ -59,8 +60,17 @@ def verify(run_dir: Path, expected_updates: int, expected_count_head: bool,
     add("test_metrics null", test_metrics is None, f"actual={test_metrics!r}")
 
     actual_updates = metrics.get("optimizer_steps_total") if metrics else None
-    add("optimizer_steps_total sesuai", actual_updates == expected_updates,
-        f"expected={expected_updates} actual={actual_updates}")
+    if expected_updates is not None:
+        add("optimizer_steps_total sesuai", actual_updates == expected_updates,
+            f"expected={expected_updates} actual={actual_updates}")
+    else:
+        add("optimizer_steps_total > 0", isinstance(actual_updates, int) and actual_updates > 0,
+            f"actual={actual_updates}")
+
+    actual_epochs = metrics.get("epochs_completed") if metrics else None
+    if expected_epochs is not None:
+        add("epochs_completed sesuai", actual_epochs == expected_epochs,
+            f"expected={expected_epochs} actual={actual_epochs}")
 
     stopped_reason = metrics.get("stopped_reason", "") if metrics else ""
     add("stopped_reason wajar",
@@ -95,6 +105,7 @@ def verify(run_dir: Path, expected_updates: int, expected_count_head: bool,
         "run_dir": str(run_dir.resolve()),
         "backup_dir": str(backup_dir.resolve()) if backup_dir else None,
         "expected_updates": expected_updates,
+        "expected_epochs": expected_epochs,
         "expected_count_head": expected_count_head,
         "passed": all(check["ok"] for check in checks),
         "checks": checks,
@@ -105,8 +116,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run-dir", type=Path, required=True)
-    parser.add_argument("--expected-updates", type=int, required=True,
-                        help="Nilai budget.reference_updates dari Step 46.")
+    parser.add_argument("--expected-updates", type=int, default=None,
+                        help="Nilai budget.reference_updates Step 46, atau update aktual fixed-epoch.")
+    parser.add_argument("--expected-epochs", type=int, default=None,
+                        help="Untuk run fixed-epoch, mis. 100.")
     parser.add_argument("--count-head", action=argparse.BooleanOptionalAction,
                         default=True, help="Default true; pakai --no-count-head untuk E2.")
     parser.add_argument("--backup-dir", type=Path, default=None,
@@ -115,8 +128,10 @@ def main() -> int:
 
     if not args.run_dir.is_dir():
         raise FileNotFoundError(f"Run dir tidak ada: {args.run_dir}")
+    if args.expected_updates is None and args.expected_epochs is None:
+        raise ValueError("Isi --expected-updates atau --expected-epochs.")
     result = verify(args.run_dir, args.expected_updates, args.count_head,
-                    args.backup_dir)
+                    args.backup_dir, args.expected_epochs)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if not result["passed"]:
         failed = [check["check"] for check in result["checks"] if not check["ok"]]
