@@ -282,7 +282,8 @@ mengeksplorasi bobot lain, itu run terpisah dengan keputusan sebelum test.
 ## 6b. Varian 100 epoch (Step 49)
 
 Notebook punya cell terakhir **Step 49 — Preset long run 100 epoch**. Cell itu
-hanya mengatur variabel; tidak menjalankan training.
+hanya mengatur variabel; tidak menjalankan training. Runbook lengkap:
+`docs/28-nov/RUN_E5A_COUNT_100EP.md`.
 
 ```python
 LONG_RUN_ENABLED = True
