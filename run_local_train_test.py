@@ -18,6 +18,7 @@ Path juga bisa di-override lewat CLI tanpa mengedit file, misalnya:
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.util
 import json
 import os
@@ -96,6 +97,42 @@ def require_file(value, label: str) -> Path:
     if not str(value).strip() or not path.is_file():
         raise SystemExit(f"[ERROR] {label} tidak ditemukan: {path}")
     return path
+
+
+def find_experiment_root(manifest: Path) -> Path:
+    for parent in [manifest.parent, *manifest.parents]:
+        if (parent / "bootstrap_v2").is_dir():
+            return parent
+    return manifest.parent
+
+
+def repair_manifest_paths(experiment_root: Path) -> int:
+    """Ganti path absolut mesin lama di manifest dengan lokasi folder ini."""
+    manifest = experiment_root / "augmentation_target300_cap7/controlled_aug_manifest.csv"
+    if not manifest.is_file():
+        return 0
+    rows = list(csv.DictReader(manifest.open(newline="", encoding="utf-8")))
+    old_roots = set()
+    for row in rows:
+        for key in ("preprocessed_path", "refined_mask"):
+            value = row.get(key) or ""
+            for marker in ("/bootstrap_v2/", "/augmentation_target300_cap7/"):
+                if marker in value and not Path(value).is_file():
+                    old_roots.add(value.split(marker)[0])
+    if not old_roots:
+        return 0
+    changed = 0
+    for path in experiment_root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".csv", ".json"}:
+            continue
+        text = path.read_text(encoding="utf-8")
+        updated = text
+        for old in old_roots:
+            updated = updated.replace(old, str(experiment_root))
+        if updated != text:
+            path.write_text(updated, encoding="utf-8")
+            changed += 1
+    return changed
 
 
 def check_environment() -> None:
@@ -215,6 +252,11 @@ def main() -> None:
     manifest = require_file(args.manifest, "TRAIN_MANIFEST")
     run_dir = Path(args.run_dir).expanduser()
     run_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    experiment_root = find_experiment_root(manifest)
+    repaired = repair_manifest_paths(experiment_root)
+    if repaired:
+        print(f"Path manifest diperbaiki otomatis: {repaired} file di {experiment_root}")
 
     print("Scripts :", SCRIPTS_DIR)
     print("Manifest:", manifest)
