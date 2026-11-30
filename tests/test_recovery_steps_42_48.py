@@ -260,6 +260,10 @@ class LongRunPresetTests(unittest.TestCase):
         self.assertIn("gate_path = STEP46_OUTPUT / 'step46_metrics.json'", text)
         self.assertIn("STEP47_MAX_OPTIMIZER_STEPS = globals().get", text)
         self.assertIn("STEP47_MAX_OPTIMIZER_STEPS = 0", text)
+        self.assertIn("## 50. Fresh E5a", text)
+        self.assertIn("run_e5a_100ep_fresh.py", text)
+        self.assertIn("EXECUTE_FRESH", text)
+        self.assertIn("FRESH_STAGE = 'full'", text)
 
 
 class NearDuplicateSkipTests(unittest.TestCase):

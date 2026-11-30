@@ -264,6 +264,8 @@ Test suite: **215 OK, 7 skipped** (2 smoke test butuh torch), termasuk:
 10. Opsi 100 epoch: jalankan Step 49 (preset) **sebelum** Step 46, lalu ulangi
     46 → 47 → 48 dengan folder `_100ep`. Jangan membandingkannya dengan E2
     50 epoch; budget-nya berbeda.
+11. Alternatif satu-folder: Step 50 menjalankan label prep → 42 → 43B → 45 →
+    46 → 47 → 48 di `e5a_100ep_fresh_<timestamp>` tanpa menimpa hasil lama.
 
 Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
 
@@ -292,6 +294,10 @@ Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
   `docs/28-nov/RUN_E5A_COUNT_60_40.md`
 - Runbook E5a long-run (fixed 100 epoch, Step 49):
   `docs/28-nov/RUN_E5A_COUNT_100EP.md`
+- Fresh one-folder E5a 100 epoch (Step 50):
+  `docs/28-nov/RUN_E5A_100EP_FRESH.md`
+- Panduan lengkap E5a (tujuan, varian, testing, metrik):
+  `docs/28-nov/E5A_GUIDE.md`
 - Implementasi: `docs/RECOVERY_STEP42_48.md`
 - Prompt operator: `docs/AGENT_PROMPT_STEP42_48.md`
 - Audit dataset: `docs/AUDIT_ACNE_V2_STEP34_PLUS.md`

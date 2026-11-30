@@ -4,7 +4,8 @@
 · model hibrida AMFM · auxiliary counting head · budget referensi 50 epoch.
 
 Dokumen ini khusus untuk satu run: **E5a**. Jangan mencampur dengan E4 (class
-weighting balanced) atau E5b (count-primary 65 bin/LDS).
+weighting balanced) atau E5b (count-primary 65 bin/LDS). Panduan lengkap:
+`docs/28-nov/E5A_GUIDE.md`.
 
 ---
 

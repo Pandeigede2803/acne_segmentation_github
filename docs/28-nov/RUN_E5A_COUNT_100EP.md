@@ -8,6 +8,10 @@ Dokumen ini adalah varian long-run dari `RUN_E5A_COUNT_60_40.md`. Semua
 prasyarat data, label, dan gate tetap sama; yang berubah hanya budget epoch,
 folder Step 46, run ID Step 47, dan folder evaluasi Step 48.
 
+Untuk menjalankan semuanya di satu folder baru tanpa menyentuh hasil lama,
+pakai Step 50: `docs/28-nov/RUN_E5A_100EP_FRESH.md`. Panduan konsep, varian,
+testing, dan metrik: `docs/28-nov/E5A_GUIDE.md`.
+
 ---
 
 ## 1. Definisi run
