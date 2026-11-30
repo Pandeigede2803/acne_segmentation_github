@@ -129,6 +129,34 @@ class DryRunTests(unittest.TestCase):
             self.assertIn("--max-optimizer-steps", result.stdout)
             self.assertIn(" 0", result.stdout)
 
+    def test_visual_audit_can_be_deferred(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            layout = self._layout(Path(tmp))
+            command = [sys.executable, str(SCRIPT),
+                       "--scripts-dir", str(layout["scripts"]),
+                       "--work-root", str(layout["work"]),
+                       "--original-manifest", str(layout["manifest"]),
+                       "--annotations", str(layout["annotations"]),
+                       "--classification-dir", str(layout["classification"]),
+                       "--image-dir", str(layout["images"]),
+                       "--skip-visual-audit"]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Step 46", result.stdout)
+
+    def test_visual_report_required_without_skip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            layout = self._layout(Path(tmp))
+            command = [sys.executable, str(SCRIPT),
+                       "--scripts-dir", str(layout["scripts"]),
+                       "--work-root", str(layout["work"]),
+                       "--original-manifest", str(layout["manifest"]),
+                       "--annotations", str(layout["annotations"]),
+                       "--classification-dir", str(layout["classification"]),
+                       "--image-dir", str(layout["images"])]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+
     def test_existing_work_root_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             layout = self._layout(Path(tmp))

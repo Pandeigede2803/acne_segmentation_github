@@ -298,6 +298,8 @@ Untuk training di luar Colab: `docs/VAST_AI_TRAINING.md`.
   `docs/28-nov/RUN_E5A_100EP_FRESH.md`
 - Panduan lengkap E5a (tujuan, varian, testing, metrik):
   `docs/28-nov/E5A_GUIDE.md`
+- E5a from zero (tanpa Step 1–49, Step 51):
+  `docs/28-nov/RUN_E5A_FROM_ZERO.md`
 - Implementasi: `docs/RECOVERY_STEP42_48.md`
 - Prompt operator: `docs/AGENT_PROMPT_STEP42_48.md`
 - Audit dataset: `docs/AUDIT_ACNE_V2_STEP34_PLUS.md`

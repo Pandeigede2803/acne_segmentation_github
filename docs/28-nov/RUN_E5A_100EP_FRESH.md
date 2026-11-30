@@ -30,7 +30,8 @@ Semua log ada di `work_root/logs/`.
 
 1. Script sudah di-commit dan **di-push ke GitHub main**. Cell Step 50 mengambil
    script dari main dengan `force=True`.
-2. `REFINED_MANIFEST` tersedia (manifest asli 1.204 baris).
+2. Manifest v2 dari Step 36 (`FULL_MASK_BASE/refined_manifest_v2.csv`)
+   tersedia; kalau tidak, `REFINED_MANIFEST` dipakai sebagai fallback.
 3. `ANNOT_JSON` dan folder `Classification` berisi `NNEW_trainval_0.txt` /
    `NNEW_test_0.txt` tersedia.
 4. `IMAGE_DIR` berisi 1.204 citra.
@@ -40,6 +41,32 @@ Semua log ada di `work_root/logs/`.
 
 Kalau salah satu tidak ada, Step 50 berhenti di preflight dengan pesan path yang
 kurang—bukan gagal di tengah training.
+
+### Step sebelumnya: wajib atau tidak?
+
+| Kebutuhan | Dibuat oleh | Wajib? |
+|---|---|---|
+| Drive/akses | Step 4 | Ya |
+| `SCRIPTS_DIR` | Step 7/15 | Ya |
+| Helper audit dataset | Step 8 | Ya, untuk preprocessing/audit |
+| `refined_manifest_v2.csv` | Step 34 → 36 | **Ya** (sumber utama) |
+| `REFINED_MANIFEST` | Step 18/23 | Fallback bila manifest v2 tidak ada |
+| `ANNOT_JSON`, `IMAGE_DIR`, `Classification` | Setup | Ya |
+| `augmentation_quality_report.md` | Step 44 | Ya, untuk gate Step 46 |
+| Step 42, 43, 45, 46, 47, 48 | — | **Tidak**; Step 50 menjalankannya |
+| Step 49 | — | **Tidak**; Step 50 punya preset sendiri |
+
+Urutan minimal:
+
+1. **Step 4, 7, 8** — environment, script, audit dataset.
+2. **Step 34 → 36** — kalau `step36_full_v2/refined_manifest_v2.csv` belum ada.
+   Kalau sudah ada, cukup set `FULL_MASK_BASE` ke folder itu.
+3. **Step 44** — kalau `augmentation_quality_report.md` belum ada. Kalau sudah
+   ada dari run sebelumnya, boleh dipakai ulang.
+4. **Step 50** — jalankan `'dry_run'`, cek path, lalu `'cpu'`, lalu `'full'`.
+
+Jangan menjalankan Step 42–49 secara manual kalau memakai Step 50; itu akan
+menduplikasi output dan waktu.
 
 ---
 
@@ -141,7 +168,7 @@ Kalau train controlled 1.000, hasilnya 25.000.
 | Gejala | Penyebab | Solusi |
 |---|---|---|
 | `Work root sudah berisi file` | Folder timestamp sudah ada | Jalankan ulang; timestamp baru |
-| `REFINED_MANIFEST tidak ada` | Belum setup Step 18/34 | Jalankan setup atau set variabel |
+| Manifest v2 tidak ada | Step 36 belum selesai | Jalankan Step 36 atau set `REFINED_MANIFEST` |
 | `Visual audit report tidak ada` | Step 44 belum/tidak ditemukan | Set `STEP44_OUTPUT` atau jalankan Step 44 |
 | `NNEW_trainval_0.txt tidak ada` | `classification-dir` salah | Arahkan ke folder `Classification` |
 | Gate Step 46 belum PASS | Artefak/audit tidak lengkap | Baca `step46_gate/pretraining_go_no_go.md` |
@@ -170,7 +197,7 @@ Kalau train controlled 1.000, hasilnya 25.000.
 python scripts/run_e5a_100ep_fresh.py \
   --scripts-dir /content/.../scripts \
   --work-root /content/drive/MyDrive/.../e5a_100ep_fresh_2026-11-30 \
-  --original-manifest /path/refined_manifest_v2.csv \
+  --original-manifest /path/step36_full_v2/refined_manifest_v2.csv \
   --annotations /path/Acne04-v2_annotations.json \
   --classification-dir /content/acne_images/Classification \
   --image-dir /content/acne_images/Classification/JPEGImages \

@@ -147,8 +147,10 @@ def main() -> int:
     parser.add_argument("--annotations", type=Path, required=True)
     parser.add_argument("--classification-dir", type=Path, required=True)
     parser.add_argument("--image-dir", type=Path, required=True)
-    parser.add_argument("--visual-report", type=Path, required=True,
+    parser.add_argument("--visual-report", type=Path, default=None,
                         help="augmentation_quality_report.md Step 44.")
+    parser.add_argument("--skip-visual-audit", action="store_true",
+                        help="Catat audit visual sebagai DEFERRED (fresh run tanpa Step 44).")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--phase1", type=int, default=40)
     parser.add_argument("--phase2", type=int, default=60)
@@ -170,7 +172,8 @@ def main() -> int:
         require_file(args.scripts_dir / name, f"Script {name}")
     require_file(args.original_manifest, "Manifest asli")
     require_file(args.annotations, "Annotations JSON")
-    require_file(args.visual_report, "Visual audit report Step 44")
+    if not args.skip_visual_audit:
+        require_file(args.visual_report, "Visual audit report Step 44")
     if not args.classification_dir.is_dir():
         raise FileNotFoundError(f"classification dir tidak ada: {args.classification_dir}")
     for fold_file in ("NNEW_trainval_0.txt", "NNEW_test_0.txt"):
@@ -248,6 +251,17 @@ def main() -> int:
     if not dry:
         require_file(work / "training_data_summary.json", "training_data_summary.json")
 
+    if args.skip_visual_audit:
+        visual_report = work / "visual_audit_deferred.md"
+        if not dry:
+            visual_report.write_text(
+                "# Visual audit DEFERRED\n\n"
+                "Run ini tidak menjalankan audit visual Step 44. Gate Step 46\n"
+                "menerima file ini sebagai penanda deferral, bukan bukti audit.\n"
+                "Catat sebagai batasan di laporan.\n", encoding="utf-8")
+    else:
+        visual_report = args.visual_report
+
     step46 = work / "step46_gate"
     gate_metrics = step46 / "step46_metrics.json"
     run_step([
@@ -256,7 +270,7 @@ def main() -> int:
         "--output-dir", str(step46), "--batch-size", str(args.batch_size),
         "--reference-train-size", "0", "--budget-epochs", str(args.epochs),
         "--clean-manifest", str(clean), "--split-integrity", str(split_integrity),
-        "--visual-report", str(args.visual_report),
+        "--visual-report", str(visual_report),
         "--controlled-integrity", str(controlled_integrity),
     ], work / "logs" / "46_gate.log", dry, "Step 46")
     if not dry:
@@ -320,6 +334,7 @@ def main() -> int:
         "training_run": str(train_dir),
         "evaluation": str(report_dir),
         "trainer_metrics_sha256": sha256_file(trainer_metrics),
+        "visual_audit": "deferred" if args.skip_visual_audit else "provided",
     }
     (work / "run_status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(status, indent=2))

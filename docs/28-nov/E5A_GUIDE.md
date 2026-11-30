@@ -232,7 +232,8 @@ Pertama kali:
 Prasyarat:
 
 - Script sudah di-push ke GitHub main.
-- `REFINED_MANIFEST`, `ANNOT_JSON`, `IMAGE_DIR`, folder `Classification`.
+- Manifest v2 dari Step 36 (`FULL_MASK_BASE/refined_manifest_v2.csv`) atau
+  `REFINED_MANIFEST`; `ANNOT_JSON`, `IMAGE_DIR`, folder `Classification`.
 - Laporan Step 44 `augmentation_quality_report.md`.
 - GPU untuk Step 47.
 
@@ -272,6 +273,18 @@ Gunakan runbook `RUN_E5A_COUNT_60_40.md`:
 - `STEP47_COUNT_HEAD=True`
 - `STEP47_PHASE1_EPOCHS=20`, `STEP47_PHASE2_EPOCHS=30`
 - `STEP47_MAX_OPTIMIZER_STEPS=None` (ambil dari gate 50ep)
+
+### D. Step 51 — from zero (tanpa Step 1–49)
+
+Kalau Colab benar-benar baru dan manifest belum ada, gunakan Step 51:
+
+```python
+FROM_ZERO_STAGE = 'full'   # 'setup' | 'manifest' | 'full'
+```
+
+Step 51 mount Drive, menyiapkan repo, mencari dataset, membuat manifest v2,
+lalu menjalankan E5a 100 epoch. Panduan:
+`docs/28-nov/RUN_E5A_FROM_ZERO.md`.
 
 ---
 
