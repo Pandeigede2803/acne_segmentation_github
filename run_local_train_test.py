@@ -171,7 +171,19 @@ def run_train(args, manifest: Path, run_dir: Path) -> None:
 
     print("\n=== TRAINING ===")
     print("$", " ".join(cmd))
-    subprocess.run(cmd, check=True)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    log_path = run_dir / "training.log"
+    print("Log per epoch:", log_path)
+    with log_path.open("w", encoding="utf-8", buffering=1) as log:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, bufsize=1) as process:
+            assert process.stdout is not None
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                log.write(line)
+            exit_code = process.wait()
+    if exit_code:
+        raise subprocess.CalledProcessError(exit_code, cmd)
 
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["config"]["count_head"] is True

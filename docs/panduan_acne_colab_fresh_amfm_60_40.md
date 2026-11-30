@@ -72,10 +72,15 @@ Jika GPU Colab kehabisan memori (*CUDA out of memory*), ubah `BATCH_SIZE = 4` at
 Setelah selesai, di `RUN_DIR` akan ada antara lain:
 
 ```text
+training.log        ← teks progres dan error yang tersimpan selama proses berjalan
+epoch_metrics.csv   ← satu baris metrik untuk setiap epoch yang selesai
+history_partial.json← riwayat sementara setiap epoch yang selesai
 best_model.pt       ← model dari epoch terakhir, digunakan untuk testing
 last_checkpoint.pt  ← checkpoint yang menyimpan state training
 metrics.json        ← pengaturan, riwayat, dan metrik training
 ```
+
+**Pantau progres tanpa menunggu notebook terbuka:** buka `RUN_DIR/training.log` untuk melihat pesan epoch dan error. `epoch_metrics.csv` serta `history_partial.json` ditulis ulang oleh trainer **setelah setiap epoch selesai** (tidak bertambah per batch). Jika proses terhenti di tengah epoch, baris epoch itu belum ada; baris epoch sebelumnya tetap tersimpan. `metrics.json` baru dibuat setelah training selesai. `best_model.pt` juga baru ditulis saat training tanpa validation mencapai akhir. File log teks `training.log` ditambahkan oleh notebook/runner yang sudah diperbarui; pada notebook versi lama hanya dua file metrik per epoch yang tersedia.
 
 **Jangan jalankan Step 3 sebelum `best_model.pt` ada.** Bila Step 2 gagal sebelum selesai, `best_model.pt` mungkin belum dibuat. Pesan `CalledProcessError` hanya menandakan proses berhenti; penyebab sebenarnya biasanya tertulis **di output beberapa baris sebelum traceback**.
 
