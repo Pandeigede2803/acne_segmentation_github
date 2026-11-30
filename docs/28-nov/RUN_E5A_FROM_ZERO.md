@@ -98,6 +98,10 @@ FROM_ZERO_STAGE = 'full'   # 'setup' | 'manifest' | 'full'
 | `manifest` | setup + bootstrap manifest 1.204 citra; berhenti |
 | `full` | semuanya + training 100 epoch + evaluasi |
 
+`RUN_ID` di cell Step 51 menentukan folder output persisten. Pakai ID yang
+belum pernah digunakan untuk run baru. Untuk melanjutkan stage `manifest` ke
+`full`, pertahankan `RUN_ID` yang sama. Jangan ganti ID di tengah run.
+
 Disarankan:
 
 1. `'setup'` — pastikan path dataset benar.

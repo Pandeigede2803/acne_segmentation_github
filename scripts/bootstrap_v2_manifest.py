@@ -19,6 +19,7 @@ import csv
 import json
 import subprocess
 import sys
+import uuid
 from collections import Counter
 from pathlib import Path
 
@@ -101,8 +102,10 @@ def main() -> int:
             raise FileNotFoundError(f"{label} tidak ada: {path}")
     if not args.image_dir.is_dir():
         raise FileNotFoundError(f"image dir bukan folder: {args.image_dir}")
-    if args.output_dir.exists() and any(args.output_dir.iterdir()):
-        raise FileExistsError(f"Output dir sudah berisi file: {args.output_dir}")
+    # refine_masks_color_v2.py refuses *any existing* output directory. Keep
+    # its input manifest as a sibling, not inside the output directory.
+    if args.output_dir.exists():
+        raise FileExistsError(f"Output dir harus belum ada: {args.output_dir}")
 
     rows = build_base_manifest(args.annotations, args.classification_dir, args.fold)
     counts = Counter(row["split"] for row in rows)
@@ -115,8 +118,9 @@ def main() -> int:
         print("Tambahkan --execute untuk menjalankan.")
         return 0
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    base_manifest = args.output_dir / "base_manifest.csv"
+    args.output_dir.parent.mkdir(parents=True, exist_ok=True)
+    base_manifest = args.output_dir.parent / (
+        f".{args.output_dir.name}.base_manifest_{uuid.uuid4().hex}.csv")
     with base_manifest.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=[
             "filename", "label_name", "label_index", "split", "nnew_count"])
@@ -141,9 +145,12 @@ def main() -> int:
     if args.max_images > 0:
         command += ["--max-images", str(args.max_images)]
     print("\n$ " + " ".join(command))
-    result = subprocess.run(command)
-    if result.returncode:
-        raise RuntimeError(f"refine_masks_color_v2.py gagal (exit {result.returncode}).")
+    try:
+        result = subprocess.run(command)
+        if result.returncode:
+            raise RuntimeError(f"refine_masks_color_v2.py gagal (exit {result.returncode}).")
+    finally:
+        base_manifest.unlink(missing_ok=True)
 
     manifest = args.output_dir / "refined_manifest_v2.csv"
     if not manifest.is_file():

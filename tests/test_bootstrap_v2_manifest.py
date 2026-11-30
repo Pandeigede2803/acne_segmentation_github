@@ -82,8 +82,8 @@ class BootstrapTests(unittest.TestCase):
                        "--output-dir", str(layout["output"]), "--execute"]
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((layout["output"] / "base_manifest.csv").is_file())
             self.assertTrue((layout["output"] / "refined_manifest_v2.csv").is_file())
+            self.assertFalse(list(layout["output"].parent.glob(".out.base_manifest_*.csv")))
 
 
 if __name__ == "__main__":
