@@ -26,6 +26,8 @@ def write_layout(root: Path) -> dict:
         "levle3_2.jpg 3 55\n", encoding="utf-8")
     images = root / "images"
     images.mkdir()
+    (images / "levle0_1.jpg").write_bytes(b"fake-image")
+    (images / "levle3_2.jpg").write_bytes(b"fake-image")
     scripts = root / "scripts"
     scripts.mkdir()
     refine = scripts / "refine_masks_color_v2.py"

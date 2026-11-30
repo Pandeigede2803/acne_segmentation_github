@@ -108,6 +108,22 @@ def main() -> int:
         raise FileExistsError(f"Output dir harus belum ada: {args.output_dir}")
 
     rows = build_base_manifest(args.annotations, args.classification_dir, args.fold)
+    expected_names = {row["filename"] for row in rows}
+    image_paths = [path for path in args.image_dir.rglob("*")
+                   if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg"}]
+    by_name: dict[str, list[Path]] = {}
+    for path in image_paths:
+        by_name.setdefault(path.name, []).append(path)
+    duplicate_names = sorted(name for name, paths in by_name.items() if len(paths) > 1
+                             and name in expected_names)
+    if duplicate_names:
+        raise ValueError(f"Nama gambar ambigu/duplikat: {duplicate_names[:10]}")
+    missing_images = sorted(expected_names - set(by_name))
+    if missing_images:
+        raise FileNotFoundError(
+            f"{len(missing_images)} dari {len(expected_names)} gambar anotasi tidak ada "
+            f"di {args.image_dir}; contoh: {missing_images[:10]}")
+
     counts = Counter(row["split"] for row in rows)
     print(f"Citra v2: {len(rows)} | train {counts['train']} | test {counts['test']}")
     print("Distribusi label:", dict(sorted(Counter(row["label_name"] for row in rows).items())))
