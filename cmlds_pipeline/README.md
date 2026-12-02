@@ -56,8 +56,121 @@ cmlds_pipeline/
 ## Status
 
 - [x] Folder dan protokol (draft)
-- [ ] Skrip rakit paket data (`scripts/build_package.py`)
-- [ ] Audit: fold khusus (5 tumpang tindih, 2 tanpa fold), duplikat, % mask fallback
-- [ ] Skrip training (count NNEW, CM-LDS, augmentasi online)
-- [ ] Notebook Colab
+- [x] **`scripts/run_preprocessing.py`**: satu perintah lokal (refine foto asli -> paket -> zip) + verifikasi hash terhadap run lama
+- [x] Skrip rakit paket data (`scripts/build_package.py`, tes di `tests/`) dan paket `data/cmlds_package.zip` (116 MB)
+- [x] Audit data: lihat `data/reports/audit.md` dan bagian "Temuan audit" di bawah
+- [x] Skrip training baru `scripts/train_cmlds.py` (skrip lama tidak diubah; hanya mengimpor blok encoder/decoder dan `lds_targets.py`). Smoke test lulus (CPU, 128 px), tes unit di `tests/test_train_cmlds.py`
+- [x] Notebook Colab `notebooks/cmlds_colab.ipynb` + skrip evaluasi pooled `scripts/evaluate_pooled.py` + bundel kode `scripts/make_code_bundle.py` (simulasi end-to-end di mesin lokal dengan epoch kecil lulus)
 - [ ] Eksperimen kecil A3 vs A4 pada satu fold
+
+## Temuan audit data (2026-12-02)
+
+- **Count Level 3 tersensor.** Di file NNEW, count Level 3 diundi acak seragam 51–65 dan *berbeda tiap file fold* (114 dari 129 citra L3 di 1.457; 18 dari 19 di v2). Count hanya bermakna "≥ 51". Level 0–2 konsisten penuh. Manifest menandai `count_censored=1` untuk Level 3; loss count Level 3 harus hinge (prediksi ≥ 51), bukan regresi ke nilai acak.
+- **Fold resmi bocor.** 36 grup duplikat/near-duplicate punya anggota di fold uji resmi berbeda. Paket memaksa satu grup = satu fold (77 citra berpindah fold dari fold resmi).
+- **Label konflik pada duplikat.** 8 pasang citra identik piksel (+ beberapa near-duplicate) berlabel beda; 29 citra ditandai `dup_label_conflict=1`. Laporkan metrik dengan dan tanpa citra ini.
+- **Prefix nama file ≠ label NNEW** pada 34 citra; label yang dipakai = NNEW.
+- **Fold x Level 3:** 4, 4, 2, 2, 7 citra per fold (dari fold resmi); evaluasi Level 3 harus lewat pooled out-of-fold.
+- **Fitur morfologi:** pada mask biner `area == density`; `morph_density` diganti `morph_components` (jumlah komponen terhubung).
+- **Verifikasi geometri:** lingkaran yang dibuat ulang dengan aturan letterbox lama identik (IoU 1,000) dengan `circle_masks` lama.
+- **Fallback mask:** 589 citra punya ≥ 1 anotasi yang jatuh ke mask lingkaran (rata-rata rasio 0,067).
+
+## Preprocessing lokal (satu perintah)
+
+Pembagian kerja: **preprocessing = lokal; training, testing, dan evaluasi = Colab.**
+
+```bash
+cd "/Users/macbookprom1/Kuliah s2/dataset-acne/acne_segmentation_github"
+../.venv/bin/python cmlds_pipeline/scripts/run_preprocessing.py                       # dry-run (rencana)
+../.venv/bin/python cmlds_pipeline/scripts/run_preprocessing.py --execute --overwrite # jalankan (~4-5 menit)
+```
+Hasil: `data/preprocess_v2/` (letterbox 512 + mask), `data/package/`, `data/cmlds_package.zip` (unggah ke Drive),
+`data/reports/preprocessing_run.json` (perintah, durasi, hash zip, perbandingan file dengan run lama).
+`--overwrite` hanya menghapus di dalam `cmlds_pipeline/data/`.
+
+## Cara membangun ulang paket (hanya tahap 2)
+
+```bash
+# dry-run (laporan saja)
+../.venv/bin/python cmlds_pipeline/scripts/build_package.py
+# tulis paket + zip (folder package/ harus kosong)
+../.venv/bin/python cmlds_pipeline/scripts/build_package.py --execute --zip
+```
+
+## Training (`scripts/train_cmlds.py`)
+
+Satu run = satu fold uji + satu seed. Test fold hanya dibuka bila ada `--eval-test`.
+
+| Varian ablation | Perintah (tambahan di atas argumen dasar) |
+|---|---|
+| A0 klasifikasi saja | `--label-target onehot --fusion none --no-count-to-cls --seg-weight 0 --morph-weight 0 --count-weight 0` |
+| A1 seg + cls | `--label-target onehot --fusion none --no-count-to-cls --count-weight 0` |
+| A2 + count head, count -> classifier | `--label-target onehot --fusion none` |
+| A3 LDS count (Prokhorov) | `--label-target lds_count --fusion none` |
+| A4 CM-LDS (usulan) | `--label-target cm_lds --fusion none` |
+| A5 + AMFM | `--label-target cm_lds --fusion amfm` |
+
+Contoh dasar:
+
+```bash
+python cmlds_pipeline/scripts/train_cmlds.py --package <folder package> --fold 0 --seed 42 \
+    --output-dir <runs>/a4_f0_s42 --pretrained --amp --label-target cm_lds --eval-test
+```
+
+Catatan desain:
+- **Level 3 tersensor:** target kelas memakai count tetap 58; loss count = hinge (prediksi >= 51).
+- **Augmentasi online** menggeser citra, mask, dan lingkaran bersamaan; count regresi dikalikan fraksi lingkaran yang masih terlihat (minimal 90%).
+- **Tuning** hanya dengan `--val-fraction 0.15 --select val_macro_f1` (split dalam, tanpa `--eval-test`). Run final: `--val-fraction 0` dan checkpoint terakhir.
+- **Keluaran** per run: `config.json` (commit, hash manifest), `history.json`, `final_model.pt`, `last_checkpoint.pt` (untuk `--resume`), `metrics.json`, `test_predictions.csv`.
+- Density head belum diimplementasikan (prioritas diturunkan; spatial aux dari lingkaran bisa menyusul).
+
+## Colab: berkas yang diunggah dan alurnya
+
+Unggah ke `MyDrive/cmlds/`: `data/cmlds_package.zip` (hash dicek notebook) dan `data/cmlds_code.zip`
+(bangun ulang tiap kali kode berubah: `../.venv/bin/python cmlds_pipeline/scripts/make_code_bundle.py`).
+Buka `notebooks/cmlds_colab.ipynb`: sel 1 konfigurasi, 2 setup, 3 smoke test, 4 tuning fold 0 (tanpa test),
+5 training final (butuh `ALLOW_TRAINING` dan `ALLOW_FINAL_TEST`), 6 evaluasi pooled, 7 kurva.
+Run yang sudah punya `metrics.json` dilewati, jadi sel 5 aman diulang setelah runtime terputus.
+
+**Peringatan desain (hasil simulasi):** dengan `--lam 0.5` target A4 hanya berbeda rata-rata 0,023 (L1) dari A3
+pada 1.204 citra (maks 0,128). Ablation A4 vs A3 dengan nilai ini kemungkinan tidak menunjukkan beda;
+tuning `LAM`/`SIGMA` (sel 4) harus dilakukan sebelum final.
+
+## Log, chart, confusion matrix, galeri salah tebak
+
+- **Log berikon** di `train_cmlds.py`: header run, progres per epoch (fase beku/penuh, bar, ETA, loss per komponen),
+  ringkasan test per kelas (✅/⚠️/❌ + hit/support), confusion matrix teks, jumlah salah tebak.
+- **`scripts/make_visuals.py`** (dipanggil notebook sel 7–9) menulis PNG ke `runs/<eksperimen>/visuals/`:
+  `training_curves_*`, `test_metrics_*`, `count_*`, `confusion_*` (pooled) dan `confusion_by_fold_*`,
+  `errors_*_pN` (citra salah tebak, terparah dulu; hijau = mask GT, merah = mask prediksi), `level3_*`
+  (SEMUA citra Level 3 benar/salah), `compare_variants.png`, dan `misclassified_*.csv`.
+- Training menyimpan `test_pred_masks.npz` (mask prediksi per citra test) agar galeri bisa menampilkan mask merah.
+
+## Temuan: padding letterbox berkorelasi dengan kelas (belum ditangani)
+
+Letterbox 512 mengisi sisi kosong dengan **pantulan citra** (`BORDER_REFLECT_101`, dari skrip preprocessing lama),
+sehingga muncul "bayangan cermin" tanpa anotasi (terlihat jelas di `levle3_111`, `levle3_94`).
+- 111/1204 citra punya padding > 10%; pada praktiknya itu citra landscape (102 landscape vs 1.101 portrait).
+- Padding rata-rata: L0 11,1% · L1 12,2% · L2 14,0% · **L3 21,5%**. Citra dengan padding > 25%: **8/19 (42%) di Level 3**
+  vs 23/487 (4,7%) di Level 0.
+- Risiko: model dapat memakai orientasi/padding sebagai jalan pintas (shortcut) untuk Level 3, bukan lesi.
+  Pantulan juga menggandakan lesi tanpa anotasi.
+- Keputusan yang masih terbuka (mengubah preprocessing berarti paket baru, tidak lagi identik dengan run lama):
+  (a) isi padding konstan (hitam/rata-rata) dan abaikan area itu pada loss, (b) augmentasi acak yang melepas hubungan
+  orientasi-kelas, (c) laporkan hasil terpisah untuk citra landscape vs portrait.
+
+## Paket v2pad: uji efek padding (opsi a)
+
+`../.venv/bin/python cmlds_pipeline/scripts/run_preprocessing.py --stage package --padding constant --execute --overwrite`
+membuat `data/package_v2pad/` + `data/cmlds_package_v2pad.zip` (108 MB):
+- padding letterbox diisi warna konstan (RGB 124,116,104 = rata-rata ImageNet), BUKAN pantulan; isi area konten
+  dibuat ulang dengan resize yang sama (selisih piksel rata-rata 1,75 dari 255, efek kompresi JPEG di tepi);
+- manifest menambah kolom `pad_x0, pad_y0, pad_w, pad_h` (kotak konten pada kanvas 512);
+- **fold, grup, label, lingkaran identik** dengan paket v1 (diverifikasi). Hash near-duplicate sengaja tetap dari citra
+  bootstrap: dari citra berpadding konstan, citra se-orientasi tampak mirip dan menghasilkan near-duplicate palsu
+  (49 -> 102 pasangan, 77 -> 138 citra pindah fold), sehingga fold berbeda dari v1.
+- Di training: `--use-valid-mask` membuat loss segmentasi, Dice, dan fitur morfologi mengabaikan padding dan sudut rotasi
+  (rotasi juga diisi warna konstan). Tanpa opsi ini perilaku training tidak berubah (diverifikasi).
+- Notebook: set `PACKAGE_VARIANT = "constant"` (otomatis memakai zip v2pad, `--use-valid-mask`, dan `EXPERIMENT` ber-akhiran `_pad`).
+
+Catatan: padding konstan masih mengungkap rasio aspek foto. Hasil v2pad yang membaik di Level 3 berarti jalan pintas
+padding berpengaruh; hasil yang sama berarti pengaruhnya kecil (atau masih ada petunjuk lewat rasio aspek).
