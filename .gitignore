@@ -48,3 +48,7 @@ preprocessed_*/
 venv/
 env/
 
+
+# CM-LDS pipeline: data package & run outputs stay local
+/cmlds_pipeline/data/
+/cmlds_pipeline/runs/

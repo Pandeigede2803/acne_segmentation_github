@@ -1,0 +1,42 @@
+{
+  "name": "cmlds_pipeline",
+  "status": "draft - dikunci setelah audit data",
+  "dataset": {
+    "name": "ACNE04-v2",
+    "n_images": 1204,
+    "annotation_json": "../acne04v2/Acne04-v2_annotations.json",
+    "nnew_dir": "../acne04v2/klasifikasi",
+    "images_dir": "datasetacne04/Classification/JPEGImages",
+    "label_source": "NNEW (label resmi; konsisten 100% dengan count Hayashi)",
+    "count_target": "nnew_count (BUKAN n_circles)",
+    "expected_label_counts": {"0": 487, "1": 576, "2": 122, "3": 19}
+  },
+  "folds": {
+    "scheme": "official NNEW test folds (0-4) dibatasi ke 1204 citra v2",
+    "duplicates": "satu grup duplikat persis = satu fold (group_id dari hash piksel)",
+    "special_cases": "5 citra tumpang tindih + 2 citra tanpa fold ditetapkan manual dan dicatat"
+  },
+  "preprocessing": {
+    "image_size": 512,
+    "resize_mode": "letterbox",
+    "enhancement": "off (histeq/median/unsharp hanya ablation)",
+    "mask": "refined mask dihitung dari citra ASLI",
+    "reuse_from": "output/fresh_amfm_60_40_no_val_50e_01/bootstrap_v2"
+  },
+  "augmentation": {
+    "offline": false,
+    "online": ["hflip p=0.5", "rotate +-15", "scale/crop 0.8-1.0", "brightness +-15%", "contrast +-15%", "color jitter ringan"],
+    "geometric_targets": ["image", "mask", "circles"],
+    "applies_to": "train saja, setelah split"
+  },
+  "package_columns": [
+    "filename", "label_index", "nnew_count", "n_circles", "fold", "group_id",
+    "image_path", "mask_path", "circles_json",
+    "morph_area", "morph_density", "morph_spread", "mask_fallback_flag"
+  ],
+  "rules": [
+    "Count NNEW hanya target training; saat inferensi hanya prediksi N_hat yang dipakai.",
+    "Test fold dibuka sekali; tuning hanya di split dalam (inner) dari trainval fold 0.",
+    "Paper pembanding hanya 2021 ke atas."
+  ]
+}

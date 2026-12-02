@@ -1,4 +1,4 @@
-# Verifikasi Dataset ACNE04-v2 sebelum Training
+tuli# Verifikasi Dataset ACNE04-v2 sebelum Training
 
 ## Tiga jumlah yang berbeda
 
