@@ -119,3 +119,70 @@ def test_dice_without_valid_is_backward_compatible():
     logits = torch.randn(3, 1, 8, 8)
     targets = (torch.rand(3, 1, 8, 8) > 0.5).float()
     assert abs(tc.dice_loss(logits, targets).item() - tc.dice_loss(logits, targets, torch.ones_like(targets)).item()) < 1e-6
+
+
+# ------------------------------------------------------------------ ketahanan Colab
+import json  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
+PKG = Path(__file__).resolve().parents[1] / "data" / "package"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "train_cmlds.py"
+
+
+def _run(out, *extra):
+    return subprocess.run([sys.executable, str(SCRIPT), "--package", str(PKG), "--fold", "0", "--output-dir", str(out),
+                           "--image-size", "64", "--batch-size", "8", "--limit", "24", "--num-workers", "0",
+                           "--device", "cpu", *extra], capture_output=True, text=True)
+
+
+def test_resume_exactly_at_phase_boundary_and_config_guard():
+    if not PKG.is_dir():
+        return  # paket data tidak ada di mesin ini
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "run"
+        first = _run(out, "--phase1-epochs", "1", "--phase2-epochs", "0")
+        assert first.returncode == 0, first.stderr[-600:]
+        # checkpoint tersimpan pada epoch 1 = batas fase; resume harus memuat optimizer fase 1 lalu beralih ke fase 2
+        second = _run(out, "--phase1-epochs", "1", "--phase2-epochs", "2", "--resume")
+        assert second.returncode == 0, (second.stdout + second.stderr)[-1200:]
+        assert "Resume dari epoch 1" in second.stdout
+        history = json.loads((out / "history.json").read_text())
+        assert [h["epoch"] for h in history] == [1, 2, 3] and history[-1]["phase"] == 2
+        # konfigurasi berubah -> ditolak, bukan dilanjutkan diam-diam
+        third = _run(out, "--phase1-epochs", "1", "--phase2-epochs", "2", "--resume", "--lam", "2.0")
+        assert third.returncode != 0 and "Konfigurasi berbeda" in (third.stdout + third.stderr)
+        assert not list(out.glob("*.tmp"))          # penulisan atomik tidak meninggalkan file sementara
+
+
+def test_checkpoint_every_n_epochs_and_final_epoch_always_saved():
+    if not PKG.is_dir():
+        return
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "run"
+        res = _run(out, "--phase1-epochs", "1", "--phase2-epochs", "2", "--checkpoint-every", "5")
+        assert res.returncode == 0, res.stderr[-600:]
+        import torch as _t
+        assert _t.load(out / "last_checkpoint.pt", map_location="cpu")["epoch"] == 3   # epoch terakhir selalu disimpan
+
+
+def test_autocast_mixed_precision_forward_loss_backward_is_dtype_safe():
+    """Proksi AMP tanpa GPU: autocast bfloat16 di CPU menjalankan jalur yang sama dengan fp16 di CUDA."""
+    torch.manual_seed(0)
+    model = tc.CMLDSNet(False, "amfm", True)
+    model.train()
+    n, size = 2, 64
+    batch = {"image": torch.randn(n, 3, size, size), "mask": (torch.rand(n, 1, size, size) > 0.9).float(),
+             "valid": torch.ones(n, 1, size, size), "label": torch.tensor([1, 3]),
+             "target4": torch.tensor([[0.1, 0.8, 0.1, 0.0], [0.0, 0.0, 0.1, 0.9]]),
+             "count_log": torch.tensor([2.0, 4.0]), "censored": torch.tensor([0.0, 1.0]),
+             "morph_gt": torch.rand(n, 4)}
+    args = argparse.Namespace(seg_weight=1.0, cls_weight=1.0, count_weight=0.5, morph_weight=0.1, ord_weight=0.5)
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=True):
+        out = model(batch["image"], batch["valid"])
+    loss, parts = tc.total_loss({k: v.float() for k, v in out.items()}, batch, torch.ones(4), args)
+    loss.backward()
+    assert torch.isfinite(loss) and all(math.isfinite(v) for v in parts.values())
+    assert any(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())

@@ -28,6 +28,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import random
 import subprocess
 import sys
@@ -430,6 +431,27 @@ def summarize(records) -> dict:
     return metrics
 
 
+# ------------------------------------------------------------------ checkpoint aman
+FINGERPRINT_KEYS = ["fold", "seed", "label_target", "fusion", "no_count_to_cls", "image_size", "batch_size",
+                    "phase1_epochs", "phase1_lr", "phase2_lr", "seg_weight", "cls_weight", "count_weight",
+                    "morph_weight", "ord_weight", "sigma", "sigma_min", "sigma_max", "lam", "eps_min",
+                    "class_weighting", "sampler", "hflip", "rotation", "scale_min", "scale_max", "translate",
+                    "min_visible", "photometric", "val_fraction", "select", "ema_decay", "use_valid_mask",
+                    "pretrained"]
+
+
+def fingerprint(args) -> dict:
+    """Hiperparameter yang menentukan makna sebuah run (jumlah epoch fase 2 sengaja tidak dihitung)."""
+    return {k: getattr(args, k) for k in FINGERPRINT_KEYS}
+
+
+def save_checkpoint(path: Path, payload: dict) -> None:
+    """Tulis atomik: file sementara lalu rename, agar runtime yang putus saat menulis tidak merusak checkpoint."""
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(payload, tmp)
+    os.replace(tmp, path)
+
+
 # ------------------------------------------------------------------ log berikon
 def progress_bar(done: int, total: int, width: int = 12) -> str:
     filled = int(round(width * done / max(total, 1)))
@@ -519,6 +541,8 @@ def parse_args():
     p.add_argument("--pretrained", action="store_true")
     p.add_argument("--amp", action="store_true")
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--checkpoint-every", type=int, default=1,
+                   help="Simpan last_checkpoint.pt tiap N epoch (naikkan ke 5 bila menulis ke Drive)")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--num-workers", type=int, default=2)
     p.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
@@ -612,10 +636,20 @@ def main() -> int:
     ckpt_path = out_dir / "last_checkpoint.pt"
     if args.resume and ckpt_path.is_file():
         ckpt = torch.load(ckpt_path, map_location=device)
+        saved_fp = ckpt.get("fingerprint")
+        if saved_fp is None:
+            print("⚠️  Checkpoint lama tanpa fingerprint konfigurasi; tidak bisa diverifikasi.")
+        else:
+            changed = {k: (saved_fp.get(k), v) for k, v in fingerprint(args).items() if saved_fp.get(k) != v}
+            if changed:
+                raise SystemExit("❌ Konfigurasi berbeda dari checkpoint di folder ini (checkpoint -> sekarang): "
+                                 f"{changed}\nGunakan EXPERIMENT/folder baru, atau hapus folder run ini.")
         model.load_state_dict(ckpt["model"])
         start_epoch, history, best_value = ckpt["epoch"], ckpt["history"], ckpt["best_value"]
         best_state = ckpt.get("best_state")
-        phase = 1 if start_epoch < args.phase1_epochs else 2
+        # Optimizer yang tersimpan milik epoch yang baru selesai: fase 1 bila epoch tersimpan <= phase1_epochs.
+        # (Peralihan ke fase 2 dilakukan loop, sehingga resume tepat di batas fase juga aman.)
+        phase = 1 if 0 < args.phase1_epochs and start_epoch <= args.phase1_epochs else 2
         optimizer = make_optimizer(phase)
         optimizer.load_state_dict(ckpt["optimizer"])
         if ema is not None and ckpt.get("ema"):
@@ -674,9 +708,11 @@ def main() -> int:
         log_epoch(entry, total_epochs, time.time() - epoch_started, total_epochs - epoch - 1, phase)
         if entry.get("best"):
             print("      🏆 checkpoint terbaik baru", flush=True)
-        torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch + 1,
-                    "history": history, "best_value": best_value, "best_state": best_state,
-                    "ema": ema.shadow.state_dict() if ema is not None else None}, ckpt_path)
+        if (epoch + 1) % max(args.checkpoint_every, 1) == 0 or epoch + 1 == total_epochs:
+            save_checkpoint(ckpt_path, {"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                                        "epoch": epoch + 1, "history": history, "best_value": best_value,
+                                        "best_state": best_state, "fingerprint": fingerprint(args),
+                                        "ema": ema.shadow.state_dict() if ema is not None else None})
         (out_dir / "history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
 
     final_model = ema.shadow if ema is not None else model

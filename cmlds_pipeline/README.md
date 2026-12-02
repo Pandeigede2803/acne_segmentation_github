@@ -174,3 +174,17 @@ membuat `data/package_v2pad/` + `data/cmlds_package_v2pad.zip` (108 MB):
 
 Catatan: padding konstan masih mengungkap rasio aspek foto. Hasil v2pad yang membaik di Level 3 berarti jalan pintas
 padding berpengaruh; hasil yang sama berarti pengaruhnya kecil (atau masih ada petunjuk lewat rasio aspek).
+
+## Ketahanan Colab (hasil audit)
+
+Diperbaiki dan diuji (tes di `tests/test_train_cmlds.py`, simulasi notebook penuh dari zip untuk kedua paket):
+- **Resume tepat di batas fase 1/2** sebelumnya crash (optimizer fase 1 dimuat ke optimizer fase 2); kini aman.
+- **Checkpoint ditulis atomik** (file sementara lalu rename) dan tiap `--checkpoint-every` epoch (notebook: 5), agar runtime
+  yang putus saat menulis ke Drive tidak merusak checkpoint dan penulisan ±250 MB tidak dilakukan tiap epoch.
+- **Penjaga konfigurasi:** resume ditolak bila hiperparameter berbeda dari checkpoint; notebook menolak run final bila
+  konfigurasi berbeda dari `experiment_config.json` di folder eksperimen yang sama (ganti `EXPERIMENT`). Folder tuning kini
+  memuat `LAM`/`SIGMA` sehingga tidak saling melewati.
+- `test_pred_masks.npz` ikut disalin ke Drive (galeri butuh kontur merah); `last_checkpoint.pt`/`final_model.pt` dihapus
+  setelah run selesai pada mode checkpoint-di-Drive (hemat ruang).
+- **Belum terbukti (hanya bisa di GPU Colab):** jalur `--amp` fp16 sungguhan (hanya proksi autocast CPU yang diuji),
+  dan kecepatan per epoch.
