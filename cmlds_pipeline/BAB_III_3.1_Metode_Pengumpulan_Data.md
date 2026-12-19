@@ -21,6 +21,12 @@ Sebaran sampel per kelas disajikan pada Tabel 3. 1. Sebarannya timpang: Level 1 
 
 Pada Level 3, berkas NNEW hanya memberi kepastian bahwa jumlah lesi melebihi 50. Angka yang tercatat berbeda-beda antar-file fold pada rentang 51 sampai 65, sedangkan pada Level 0 sampai 2 angkanya identik di seluruh file. Karena itu jumlah lesi Level 3 diperlakukan sebagai data tersensor dengan batas bawah 51 (lihat 2.2.3).
 
+Gambar 3. 2 memperlihatkan hal ini secara rinci. Pada panel (a), tiap citra Level 3 muncul pada lima berkas fold dan jumlah lesinya berubah-ubah dengan rentang 51 sampai 65; contohnya `levle3_133` tercatat 52 pada satu berkas dan 65 pada berkas lain. Hanya satu dari 19 citra (`levle3_104`) yang angkanya sama pada kelima berkas. Panel (b) menunjukkan bahwa pada Level 0, 1, dan 2 tidak ada satu pun citra yang hitungannya berbeda antar-berkas (0 dari 487, 576, dan 122 citra), sedangkan pada Level 3 terdapat 18 dari 19 citra. Karena angka Level 3 tidak konsisten antar-berkas, nilai tersebut tidak layak dipakai sebagai target regresi, dan hanya kepastian bahwa jumlahnya melebihi 50 yang dipertahankan.
+
+![Gambar 3. 2](Gambar_3_2_Level3_Tersensor.png)
+
+**Gambar 3. 2 Jumlah lesi Level 3 pada berkas NNEW: (a) nilai per citra pada lima berkas fold; (b) jumlah citra dengan hitungan berbeda antar-berkas menurut level**
+
 ### 3.1.2 Audit Data
 
 Sebelum pelatihan, seluruh citra, label, jumlah lesi, dan anotasi diaudit. Temuan dan keputusan protokol yang diambil disajikan pada Tabel 3. 2.
@@ -39,6 +45,12 @@ Sebelum pelatihan, seluruh citra, label, jumlah lesi, dan anotasi diaudit. Temua
 | 8 | 589 citra memiliki sedikitnya satu anotasi yang jatuh ke mask lingkaran (rata-rata rasio 0,067) | Mask dilaporkan sebagai turunan lingkaran anotasi, bukan anotasi piksel dokter |
 
 Temuan nomor 4 berarti pembagian fold resmi NNEW tidak dapat dipakai apa adanya karena citra yang sama atau hampir sama dapat jatuh ke fold latih dan fold uji sekaligus. Pembagian lima fold pada penelitian ini diturunkan dari fold resmi NNEW yang dibatasi pada 1.204 citra, kemudian dikoreksi agar setiap grup duplikat berada pada satu fold. Duplikat persis dideteksi dari *hash* piksel, sedangkan citra hampir kembar dari *difference hash* (dHash) dengan jarak Hamming ≤ 2. Sebaran citra per fold dan per kelas setelah koreksi ditunjukkan pada Tabel 3. 3.
+
+Contoh citra duplikat ditunjukkan pada Gambar 3. 1. Pada panel (a), dua citra identik berlabel Level 1 ditempatkan pada fold resmi yang berbeda (fold 0 dan fold 4), sehingga satu citra dapat menjadi data latih sementara salinannya menjadi data uji. Pada panel (b), dua citra yang identik secara piksel diberi label berbeda (Level 1 dan Level 2), yang menunjukkan adanya konflik anotasi pada data sumber.
+
+![Gambar 3. 1](Gambar_3_1_Contoh_Duplikat.png)
+
+**Gambar 3. 1 Contoh citra duplikat pada ACNE04-v2 (potongan area pipi): (a) label sama pada fold resmi berbeda; (b) citra identik dengan label berbeda**
 
 **Tabel 3. 3 Sebaran citra per fold dan kelas**
 
